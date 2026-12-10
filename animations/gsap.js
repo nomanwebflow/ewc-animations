@@ -66,7 +66,7 @@
   });
 
   // Never animate the same thing from CSS and GSAP: kill transitions on targets while tweening.
-  var CLEAR = "transform,opacity,transition,overflow,clipPath";
+  var CLEAR = "transform,opacity,transition";
   function list(t) {
     return gsap.utils.toArray(t).filter(Boolean);
   }
@@ -198,46 +198,9 @@
     );
   }
 
-  function radiusOf(els) {
-    for (var i = 0; i < els.length; i++) {
-      if (!els[i]) continue;
-      var r = getComputedStyle(els[i]).borderTopLeftRadius;
-      if (parseFloat(r) > 0) return r;
-    }
-    return "1rem";
-  }
-
-  // Opens toward the wrap's outer edge. Percent units throughout so GSAP can interpolate.
-  function wipeImage(tl, wrap, at) {
-    if (!wrap) return;
-    var img = wrap.tagName === "IMG" ? null : $("img", wrap),
-      r = wrap.getBoundingClientRect(),
-      off = (r.left + r.width / 2 - W.innerWidth / 2) / W.innerWidth,
-      dir = Math.abs(off) < 0.12 ? "down" : off > 0 ? "right" : "left",
-      rad = "round " + radiusOf([wrap, img || wrap]),
-      open = "inset(-10% -10% -10% -10% " + rad + ")",
-      closed = {
-        right: "inset(-10% 110% -10% -10% " + rad + ")",
-        left: "inset(-10% -10% -10% 110% " + rad + ")",
-        down: "inset(-10% -10% 110% -10% " + rad + ")"
-      }[dir];
-    quiet([wrap]);
-    wrap.style.overflow = "hidden";
-    tl.fromTo(
-      wrap,
-      { clipPath: closed },
-      { clipPath: open, duration: 1.2, ease: "power4.inOut", clearProps: "clipPath,overflow,transition" },
-      at
-    );
-    if (img) {
-      var drift = dir === "right" ? -6 : dir === "left" ? 6 : 0;
-      tl.fromTo(
-        img,
-        { scale: 1.15, xPercent: drift, yPercent: dir === "down" ? -6 : 0 },
-        { scale: 1, xPercent: 0, yPercent: 0, duration: 1.2, ease: "power4.inOut", clearProps: "transform" },
-        at
-      );
-    }
+  // Images fade up like the rest of the copy. No clip-path wipe, no inner zoom.
+  function showImage(tl, wrap, at) {
+    if (wrap) rise(tl, wrap, at, "power2.out");
   }
 
   // Dividers draw left to right, small marks draw from the top.
@@ -433,7 +396,7 @@
           img = $(".split_img", layout),
           body = $(".split_content", layout) || layout;
         try {
-          wipeImage(tl, img, 0);
+          showImage(tl, img, 0);
           riseWords(tl, $("h2,h3,h4", body), 0.3);
           rise(tl, $$(".rich-text,.sub-text", body).filter(function (e) {
             return !e.closest("h2,h3,h4");
@@ -471,7 +434,7 @@
   function general(root, tl) {
     var t = head(root, tl, 0.05);
     lonelyImages(root).forEach(function (i, n) {
-      wipeImage(tl, i.parentElement && i.parentElement !== root ? i.parentElement : i, 0.35 + n * 0.1);
+      showImage(tl, i.parentElement && i.parentElement !== root ? i.parentElement : i, 0.35 + n * 0.1);
     });
     rise(tl, cardsOf(root), Math.max(t, 0.85), "power2.out", 0.08);
     // Lines draw; SVG marks (step arrows) fade, since scaleX squashed them.
@@ -536,7 +499,7 @@
       names = $$("p.text-weight-bold", root);
     rise(tl, [q, stars, dp && dp.parentElement].concat(names), Math.max(t - 0.2, 0.4), "power2.out", 0.1);
     lonelyImages(root).forEach(function (i) {
-      wipeImage(tl, i.parentElement && i.parentElement !== root ? i.parentElement : i, Math.max(t - 0.3, 0.3));
+      showImage(tl, i.parentElement && i.parentElement !== root ? i.parentElement : i, Math.max(t - 0.3, 0.3));
     });
   });
 
