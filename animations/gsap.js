@@ -22,8 +22,16 @@
     failOpen();
     return;
   }
-  if (html.classList.contains("gsap-not-found")) return; // footer failsafe already fired
   if (W.__ewcMotion) return;
+  // Footer failsafe fired before this file arrived (slow CDN). Content is already showing:
+  // pin it visible, then only animate what the visitor has not scrolled to yet.
+  var late = html.classList.contains("gsap-not-found");
+  if (late) {
+    Array.prototype.forEach.call(doc.querySelectorAll("[data-animation-trigger]"), function (r) {
+      r.style.visibility = "visible";
+    });
+    html.classList.remove("gsap-not-found");
+  }
   W.__ewcMotion = true;
 
   var gsap = W.gsap,
@@ -64,6 +72,16 @@
   function list(t) {
     return gsap.utils.toArray(t).filter(Boolean);
   }
+  // Elements nobody has tweened yet. A second from() would record opacity 0 as its end state.
+  function fresh(t) {
+    return list(t).filter(function (e) {
+      return !gsap.getTweensOf(e).length;
+    });
+  }
+  // On a late boot, anything already on screen stays put.
+  function seen(el) {
+    return late && el.getBoundingClientRect().top < W.innerHeight;
+  }
   function quiet(els) {
     els.forEach(function (e) {
       e.style.transition = "none";
@@ -77,7 +95,11 @@
   style.textContent =
     ".word-mask{overflow:hidden;display:inline-block;vertical-align:top;padding-bottom:.15em;margin-bottom:-.15em}" +
     ".word-inner{display:inline-block}" +
-    ".ewc-sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}";
+    ".ewc-sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}" +
+    // Lenis base CSS (Lenis is started inline in Webflow; its stylesheet was never loaded).
+    // The iframe rule only applies mid smooth-scroll, so the video stays clickable at rest.
+    "html.lenis,html.lenis body{height:auto}.lenis.lenis-stopped{overflow:clip}" +
+    ".lenis [data-lenis-prevent]{overscroll-behavior:contain}.lenis.lenis-smooth iframe{pointer-events:none}";
   doc.head.appendChild(style);
 
   /* ------------------------------------------------- shared motion vocabulary */
@@ -147,7 +169,7 @@
   }
 
   function rise(tl, targets, at, ease, stagger) {
-    var els = list(targets);
+    var els = fresh(targets);
     if (!els.length) return;
     quiet(els);
     tl.from(
@@ -165,7 +187,7 @@
   }
 
   function landButtons(tl, targets, at) {
-    var els = list(targets);
+    var els = fresh(targets);
     if (!els.length) return;
     quiet(els);
     tl.from(
@@ -175,7 +197,7 @@
         y: 10,
         duration: 0.5,
         stagger: 0.08,
-        ease: "back.out(1.4)",
+        ease: "power2.out",
         clearProps: CLEAR
       },
       at
@@ -226,7 +248,7 @@
 
   // Dividers draw left to right, small marks draw from the top.
   function draw(tl, targets, at, axis) {
-    var els = list(targets);
+    var els = fresh(targets);
     if (!els.length) return;
     quiet(els);
     var v = { duration: 0.9, ease: "power3.inOut", clearProps: CLEAR };
@@ -336,8 +358,9 @@
     opts = opts || {};
     var tl = gsap.timeline({ paused: true });
     tl.set(root, { visibility: "visible" }, 0);
+    var at;
     try {
-      build(root, tl);
+      at = build(root, tl); // a build may return the element that should trigger the reveal
       gsap.set(root, { visibility: "visible" }); // same tick as every hidden start state
     } catch (e) {
       try {
@@ -348,7 +371,7 @@
       if (W.console) console.warn("[ewc-motion] " + root.getAttribute("data-animation-trigger"), e);
       return;
     }
-    revealSectionOnScroll(root, tl, opts.start);
+    revealSectionOnScroll(at && at.nodeType === 1 ? at : root, tl, opts.start);
   }
 
   var inits = {};
@@ -358,6 +381,7 @@
       var roots = $$('[data-animation-trigger="' + name + '"]');
       if (!roots.length) return;
       roots.forEach(function (root) {
+        if (seen(root)) return;
         var run = function () {
           mount(root, build, opts);
         };
@@ -389,8 +413,8 @@
         return !e.closest(ROWS) && !e.closest(".split_layout");
       },
       copy = $$(".sub-text,.rich-text,.hero_text,.text-size-large,.text-style-italic", box).filter(outside),
-      loose = Array.prototype.filter.call(box.children, function (c) {
-        return c.tagName === "P" || c.querySelector(":scope > p");
+      loose = $$("p", box).filter(function (p) {
+        return !p.closest(".button,.sr-only,.ewc-sr");
       }),
       btns = $$(".button-group .button", box).filter(outside);
     copy = copy.filter(function (e) {
@@ -399,7 +423,7 @@
       });
     });
     loose = loose.filter(function (e) {
-      return copy.indexOf(e) < 0 && !h.contains(e) && !e.contains(h) && outside(e);
+      return !copy.some(function (c) { return c.contains(e); }) && !h.contains(e) && outside(e);
     });
     riseWords(tl, h, t0);
     rise(tl, copy.concat(loose), t0 + 0.4, "power2.out", 0.06);
@@ -409,6 +433,7 @@
 
   function splitRows(root) {
     $$(".split_layout", root).forEach(function (layout) {
+      if (seen(layout)) return;
       var run = function () {
         var tl = gsap.timeline({ paused: true }),
           img = $(".split_img", layout),
@@ -431,9 +456,10 @@
   }
 
   function cardsOf(root) {
-    var all = $$(".grid > .card,.grid > .w-dyn-item,.steps_card_wrap,.w-dyn-items > .w-dyn-item,.keypoints_text", root);
+    var all = $$(".grid > .card,.grid > .w-dyn-item,.steps_card_wrap,.w-dyn-items > .w-dyn-item,.keypoints_text," +
+      ".at_card_wrap > *,.table_wrap > .table_row", root);
     return all.filter(function (e) {
-      return !e.closest(".split_layout") && !e.closest(".faq_list");
+      return !e.closest(".split_layout") && !e.closest(".faq_list") && !/divider/.test(e.className);
     });
   }
 
@@ -454,11 +480,24 @@
       wipeImage(tl, i.parentElement && i.parentElement !== root ? i.parentElement : i, 0.35 + n * 0.1);
     });
     rise(tl, cardsOf(root), Math.max(t, 0.85), "power2.out", 0.08);
-    draw(tl, $$('[class*="divider"],[class*="steps_line"]', root), 0.9, "x");
-    landButtons(tl, $$(".button-group > .button", root).filter(function (b) {
-      return !b.closest(".split_layout") && !b.closest(".faq_list-wrap") && !firstHeading(root) ? true : false;
-    }), 1.1);
+    // Lines draw; SVG marks (step arrows) fade, since scaleX squashed them.
+    var marks = $$('[class*="divider"],[class*="steps_line"]', root),
+      isSvg = function (m) { return m.tagName.toLowerCase() === "svg"; };
+    draw(tl, marks.filter(function (m) { return !isSvg(m); }), 0.9, "x");
+    rise(tl, marks.filter(isSvg), 0.95, "power2.out", 0.08);
+    tailButtons(root);
     splitRows(root);
+  }
+
+  // Button groups under the rows, on their own trigger: in tall sections they sit far below the section top.
+  // Call after head(), which already took the buttons beside the heading.
+  function tailButtons(root) {
+    $$(".button-group", root).forEach(function (g) {
+      if (g.closest(".split_layout,.faq_list-wrap,.cta_container") || seen(g)) return;
+      var bt = gsap.timeline({ paused: true });
+      landButtons(bt, $$(":scope > .button", g), 0);
+      if (bt.getChildren().length) revealSectionOnScroll(g, bt, "top 90%");
+    });
   }
 
   /* ------------------------------------------------------------------- hero */
@@ -489,6 +528,7 @@
 
   trigger("split", function (root, tl) {
     head(root, tl, 0.05);
+    tailButtons(root);
     splitRows(root);
   });
 
@@ -501,6 +541,9 @@
       dp = $(".proof_dp", root),
       names = $$("p.text-weight-bold", root);
     rise(tl, [q, stars, dp && dp.parentElement].concat(names), Math.max(t - 0.2, 0.4), "power2.out", 0.1);
+    lonelyImages(root).forEach(function (i) {
+      wipeImage(tl, i.parentElement && i.parentElement !== root ? i.parentElement : i, Math.max(t - 0.3, 0.3));
+    });
   });
 
   trigger("quote", function (root, tl) {
@@ -512,8 +555,13 @@
 
   trigger("faq", function (root, tl) {
     var t = head(root, tl, 0);
-    var items = $$('[faq-element="accordion"]', root);
-    rise(tl, items, Math.max(t - 0.2, 0.5), "power2.out", { amount: Math.min(0.6, items.length * 0.06) });
+    // Each accordion reveals on its own line; one section stagger finished items far below the fold.
+    $$('[faq-element="accordion"]', root).forEach(function (el) {
+      if (seen(el)) return;
+      var it = gsap.timeline({ paused: true });
+      rise(it, el, 0);
+      revealSectionOnScroll(el, it, "top 92%");
+    });
     rise(tl, $$(".text-align-center h3", root).filter(function (h) {
       return !h.closest(".faq_list-wrap");
     }), 1, "power1.out");
@@ -524,17 +572,20 @@
 
   trigger("testimonials", function (root, tl) {
     var t = head(root, tl, 0);
+    rise(tl, $$(".flex.centered", root), Math.max(t - 0.3, 0.3), "power2.out");
     rise(tl, $$("[data='testimonial-slider-wrapper'],.swiper", root).slice(0, 1), Math.max(t - 0.2, 0.4), "power2.out");
   });
 
   trigger("cta", function (root, tl) {
-    var c = $(".cta_container", root) || root;
-    riseWords(tl, $("h2,h1", c), 0);
+    var c = $(".cta_container", root) || root,
+      h = $("h2,h1", c);
+    riseWords(tl, h, 0);
     rise(tl, $$(".rich-text,.sub-text,.text-size-large,p", c).filter(function (e, _i, all) {
       return !e.closest("h1,h2,.button") && !all.some(function (o) { return o !== e && o.contains(e); });
     }), 0.4, "power2.out", 0.08);
     landButtons(tl, $$(".button", c), 0.65);
     rise(tl, $$(".margin-top", c), 0.9, "power1.out");
+    return h || c; // trigger on the heading: it sat 200px+ below the fold when the section top fired
   });
 
   // Blog list is driven by Finsweet: re-run reveal in its afterRender hook.
@@ -641,7 +692,7 @@
 
   function initStrayHeadings() {
     $$("section h2,section h3").forEach(function (h) {
-      if (h.hasAttribute("data-split")) return;
+      if (h.hasAttribute("data-split") || seen(h)) return;
       if (
         h.closest(
           ".card,.w-richtext,blockquote,[class*=callout],[class*=quote],[class*=faq],.steps_card_wrap,.keypoints_text,.nav_component,footer,[data-split]"
