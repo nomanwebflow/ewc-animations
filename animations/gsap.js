@@ -1,5 +1,5 @@
 /*
- * EWC motion system. GSAP + ScrollTrigger (+ Flip for the nav pill).
+ * EWC motion system. GSAP + ScrollTrigger.
  * One file. Sections opt in with data-animation-trigger="<name>" on their root.
  * Fail-open: if anything is missing, or reduced motion is on, the page stays static and complete.
  */
@@ -35,11 +35,9 @@
   W.__ewcMotion = true;
 
   var gsap = W.gsap,
-    ScrollTrigger = W.ScrollTrigger,
-    Flip = W.Flip;
+    ScrollTrigger = W.ScrollTrigger;
 
   gsap.registerPlugin(ScrollTrigger);
-  if (Flip) gsap.registerPlugin(Flip);
   gsap.config({ nullTargetWarn: false });
 
   /* ------------------------------------------------------------------ utils */
@@ -616,74 +614,6 @@
   // Rich-text article bodies: no motion. Root just becomes visible.
   trigger("article", function () {});
 
-  /* --------------------------------------------------------------------- nav */
-
-  // Desktop only. One pill follows the hovered top-level link; first hover fades in place.
-  function initNav() {
-    var nav = $(".nav_component");
-    if (!nav || !Flip) return;
-    var TOP = ".nav_menu_list > .nav_menu_item > ",
-      links = $$(TOP + "a.nav_menu_link," + TOP + ".dropdown_wrap > .dropdown_toggle > a.nav_menu_link", nav);
-    if (!links.length) return;
-
-    var s = doc.createElement("style");
-    s.textContent =
-      TOP + "a > .nav_line," + TOP + ".dropdown_wrap > .dropdown_toggle > a > .nav_line{display:none}" +
-      ".ewc-nav-pill{position:absolute;left:0;top:0;z-index:-1;width:0;height:0;" +
-      "border-radius:100vh;pointer-events:none;opacity:0;" +
-      "background:color-mix(in srgb,var(--background-color--background-tertiary) 88%,#000 12%)}";
-    doc.head.appendChild(s);
-
-    var pill = doc.createElement("span"),
-      shown = false,
-      hideT = 0;
-    pill.className = "ewc-nav-pill";
-    pill.setAttribute("aria-hidden", "true");
-    nav.appendChild(pill);
-
-    function desktop() {
-      var h = $(".nav_hamburger_button", nav);
-      return !h || getComputedStyle(h).display === "none";
-    }
-    function place(a) {
-      var r = a.getBoundingClientRect(),
-        n = nav.getBoundingClientRect(),
-        px = 0.8 * rem(),
-        py = 0.45 * rem();
-      pill.style.left = r.left - n.left - px + "px";
-      pill.style.top = r.top - n.top - py + "px";
-      pill.style.width = r.width + 2 * px + "px";
-      pill.style.height = r.height + 2 * py + "px";
-    }
-    function go(a) {
-      if (!desktop()) return;
-      clearTimeout(hideT);
-      if (!shown) {
-        place(a);
-        gsap.to(pill, { opacity: 1, duration: 0.2, ease: "power1.out", overwrite: true });
-        shown = true;
-      } else {
-        var state = Flip.getState(pill);
-        place(a);
-        Flip.from(state, { duration: 0.4, ease: "power3.out", scale: false, overwrite: true });
-      }
-    }
-    function leave() {
-      clearTimeout(hideT);
-      // setTimeout, not delayedCall: must restore state even if the ticker is paused.
-      hideT = setTimeout(function () {
-        shown = false;
-        gsap.to(pill, { opacity: 0, duration: 0.2, ease: "power1.out", overwrite: true });
-      }, 80);
-    }
-    links.forEach(function (a) {
-      a.addEventListener("mouseenter", function () { go(a); });
-      a.addEventListener("focus", function () { go(a); });
-      a.addEventListener("mouseleave", leave);
-      a.addEventListener("blur", leave);
-    });
-  }
-
   /* ----------------------------------------------------------- stray headings */
 
   function initStrayHeadings() {
@@ -738,7 +668,6 @@
     $$("[data-animation-trigger]").forEach(function (r) {
       if (!inits[r.getAttribute("data-animation-trigger")]) r.style.visibility = "visible";
     });
-    initNav();
     defer(initStrayHeadings);
   }
 
