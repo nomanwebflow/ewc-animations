@@ -95,11 +95,7 @@
   style.textContent =
     ".word-mask{overflow:hidden;display:inline-block;vertical-align:top;padding-bottom:.15em;margin-bottom:-.15em}" +
     ".word-inner{display:inline-block}" +
-    ".ewc-sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}" +
-    // Lenis base CSS (Lenis is started inline in Webflow; its stylesheet was never loaded).
-    // The iframe rule only applies mid smooth-scroll, so the video stays clickable at rest.
-    "html.lenis,html.lenis body{height:auto}.lenis.lenis-stopped{overflow:clip}" +
-    ".lenis [data-lenis-prevent]{overscroll-behavior:contain}.lenis.lenis-smooth iframe{pointer-events:none}";
+    ".ewc-sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}";
   doc.head.appendChild(style);
 
   /* ------------------------------------------------- shared motion vocabulary */
